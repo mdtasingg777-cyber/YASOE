@@ -5,8 +5,7 @@ A responsive fashion storefront with a protected operations workspace. The comme
 ## Requirements
 
 - Node.js 20.9+ and npm
-- Neon PostgreSQL (recommended) or another PostgreSQL-compatible database
-- Optional Cloudinary account for signed product-image uploads
+- Neon PostgreSQL (or another PostgreSQL-compatible database) for commerce data and uploaded image files
 
 ## Local setup
 
@@ -20,7 +19,7 @@ Fill in `.env.local` on your machine; never commit it. Configure:
 - `DATABASE_URL`: Neon **pooled** connection URL for the application runtime (`sslmode=require`). Use a direct/unpooled URL for migration operations if your Neon setup requires it.
 - `SESSION_SECRET`: a random secret of at least 32 characters (`openssl rand -base64 48` is one way to generate one).
 - `NEXT_PUBLIC_SITE_URL`: the exact canonical URL for the environment. Use `http://localhost:3000` locally and the real HTTPS domain in production; do not use a guessed URL.
-- `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`: optional, all three required to enable signed uploads. The secret stays server-side.
+- Image uploads use the configured `DATABASE_URL`; no separate image-storage credentials are needed. Large images (up to 12 MB selected) are optimized in the browser to fit the 3.5 MB upload limit, then stored in the `media_assets` table.
 
 Apply the checked-in migrations. If you prefer, you can provision an owner account from a private shell before the first-time setup:
 
@@ -39,7 +38,7 @@ Visit `/` for the storefront and `/admin` to sign in. Without a configured datab
 
 ## Database changes
 
-The schema is in `src/db/schema.ts`; migrations are in `drizzle/0000_initial.sql` through `drizzle/0007_admin-two-factor.sql`. Generate a new migration after a schema change, inspect the generated SQL and metadata, then apply it to the intended database:
+The schema is in `src/db/schema.ts`; migrations are in `drizzle/0000_initial.sql` through `drizzle/0008_media-assets.sql`. Generate a new migration after a schema change, inspect the generated SQL and metadata, then apply it to the intended database:
 
 ```bash
 npm run db:generate -- --name describe-change
@@ -64,7 +63,7 @@ npm run admin:provision # provision initial owner (requires OWNER_* and DATABASE
 
 ## Deployment notes
 
-Deploy as a Node.js Next.js application (for example, Vercel). Set the environment variables for each deployment environment, including `DATABASE_URL`, `SESSION_SECRET`, and the true canonical `NEXT_PUBLIC_SITE_URL`. Set Cloudinary variables only if image uploads are configured. Apply reviewed migrations and provision the owner in a controlled release step before using the admin area. Keep credentials in the deployment provider's encrypted environment-variable store, never in source, client bundles, logs, or chat. Use a separate database/secret for preview and production environments.
+Deploy as a Node.js Next.js application (for example, Vercel). Set the environment variables for each deployment environment, including `DATABASE_URL`, `SESSION_SECRET`, and the true canonical `NEXT_PUBLIC_SITE_URL`. Image uploads use the same Neon database as the storefront and require migration `0008_media-assets` to be applied before the upload endpoint is enabled. Apply reviewed migrations and provision the owner in a controlled release step before using the admin area. Keep credentials in the deployment provider's encrypted environment-variable store, never in source, client bundles, logs, or chat. Use a separate database/secret for preview and production environments.
 
 The admin workspace supports product and variant editing, category assignment, inventory movements, order status, discounts, site settings, pages, homepage content, and audit activity. Configure and verify the real brand details, contact channels, delivery charges, policies, product facts and legal wording in admin before launch. This project does not include a payment gateway. An order remains unpaid and pending until staff actually confirm it; inventory policy is configurable and no stock is reserved by an unconfirmed request.
 

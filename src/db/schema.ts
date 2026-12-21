@@ -1,10 +1,11 @@
-import { pgTable, pgEnum, uuid, varchar, text, boolean, integer, bigint, timestamp, numeric, jsonb, index, uniqueIndex, check } from "drizzle-orm/pg-core";
+import { pgTable, pgEnum, uuid, varchar, text, boolean, integer, bigint, timestamp, numeric, jsonb, customType, index, uniqueIndex, check } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 export const roleEnum = pgEnum("admin_role", ["owner", "administrator", "staff"]);
 export const productStatusEnum = pgEnum("product_status", ["draft", "published", "archived"]);
 export const orderStatusEnum = pgEnum("order_status", ["pending_whatsapp", "confirmed", "processing", "shipped", "delivered", "cancelled"]);
 export const paymentStatusEnum = pgEnum("payment_status", ["unpaid", "pending", "verified", "refunded"]);
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updated = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
 
@@ -45,6 +46,12 @@ export const productImages = pgTable("product_images", {
   url: text("url").notNull(), alt: text("alt").notNull().default(""), sortOrder: integer("sort_order").notNull().default(0), primary: boolean("is_primary").notNull().default(false),
   width: integer("width"), height: integer("height"), storageKey: text("storage_key"), createdAt: created(),
 }, (t) => [index("product_images_product_idx").on(t.productId, t.sortOrder)]);
+export const mediaAssets = pgTable("media_assets", {
+  id: uuid("id").defaultRandom().primaryKey(), section: varchar("section", { length: 20 }).notNull(),
+  mimeType: varchar("mime_type", { length: 100 }).notNull(), fileName: varchar("file_name", { length: 255 }).notNull(),
+  sizeBytes: integer("size_bytes").notNull(), sha256: varchar("sha256", { length: 64 }).notNull().unique(), data: bytea("data").notNull(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }), createdAt: created(),
+}, (t) => [index("media_assets_created_idx").on(t.createdAt), check("media_assets_section_check", sql`${t.section} in ('products', 'categories', 'homepage')`), check("media_assets_size_check", sql`${t.sizeBytes} > 0`)]);
 export const productCategories = pgTable("product_categories", {
   productId: uuid("product_id").notNull().references(() => products.id, { onDelete: "cascade" }), categoryId: uuid("category_id").notNull().references(() => categories.id, { onDelete: "cascade" }),
 }, (t) => [uniqueIndex("product_categories_pk").on(t.productId, t.categoryId)]);
