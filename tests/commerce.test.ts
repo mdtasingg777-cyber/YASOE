@@ -6,7 +6,7 @@ describe("commerce calculations",()=>{
  it("creates unique-looking formatted references",()=>expect(createOrderReference(new Date("2026-12-21T00:00:00Z"),"ABC12")).toBe("YSO-2026-ABC12"));
 });
 describe("WhatsApp ordering",()=>{
- it("encodes Bangla, ampersands, prices and multi-line text",()=>{const url=makeWhatsAppUrl("হ্যালো & YASOÉ\n৳ 125");expect(url.startsWith("https://wa.me/8801353257975?text=")).toBe(true);expect(decodeURIComponent(url.split("?text=")[1])).toBe("হ্যালো & YASOÉ\n৳ 125")});
+ it("encodes Bangla, ampersands, prices and multi-line text",()=>{const url=makeWhatsAppUrl("হ্যালো & YASOÉ\n৳ 125", "8801353257975");expect(url.startsWith("https://wa.me/8801353257975?text=")).toBe(true);expect(decodeURIComponent(url.split("?text=")[1])).toBe("হ্যালো & YASOÉ\n৳ 125")});
  it("never allows non-international destinations",()=>expect(()=>makeWhatsAppUrl("Hi","+880 1353-257975")).not.toThrow());
  it("refuses malformed destinations",()=>expect(()=>makeWhatsAppUrl("Hi","0123")).toThrow());
  it("keeps order totals and variant references in the draft",()=>{const text=orderMessage({reference:"YSO-2026-ABCDE",name:"Ayesha",phone:"01700000000",address:"Dhaka",district:"Dhaka",area:"Badda",items:[{name:"Evening piece",sku:"YS-01-M",size:"M",colour:"Ivory",quantity:2,unitPrice:1250,total:2500}],subtotal:2500,discount:0,delivery:0,total:2500});expect(text).toContain("Size: M");expect(text).toContain("Colour: Ivory");expect(text).toContain("৳2,500");expect(text).toContain("Order Reference: YSO-2026-ABCDE")});

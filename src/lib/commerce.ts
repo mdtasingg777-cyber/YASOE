@@ -1,10 +1,9 @@
-export const OFFICIAL_WHATSAPP = "8801353257975";
 export const formatBDT = (value: number | string) => `৳${Number(value).toLocaleString("en-BD", { maximumFractionDigits: 0 })}`;
 export function percentOff(original: number, current: number) {
   if (!Number.isFinite(original) || original <= current || current < 0) return 0;
   return Math.round((1 - current / original) * 100);
 }
-export function makeWhatsAppUrl(message: string, phone = OFFICIAL_WHATSAPP) {
+export function makeWhatsAppUrl(message: string, phone: string) {
   const digits = phone.replace(/\D/g, "");
   if (!/^\d{8,15}$/.test(digits)) throw new Error("WhatsApp number must be in international digits-only format");
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;

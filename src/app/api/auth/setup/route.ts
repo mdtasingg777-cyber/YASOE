@@ -7,10 +7,10 @@ import { db } from "@/lib/db";
 import { adminMfaChallenges, users } from "@/db/schema";
 import { createTotpSecret, encryptTotpSecret } from "@/lib/totp";
 import { originAllowed } from "@/lib/auth";
+import { consumeAuthAttempt } from "@/lib/auth-rate-limit";
 
 const CHALLENGE_COOKIE = "yasoe_admin_mfa";
 const CHALLENGE_TTL_SECONDS = 5 * 60;
-const attempts = new Map<string, { count: number; start: number }>();
 const hashToken = (value: string) => createHash("sha256").update(value).digest("hex");
 class SetupConflict extends Error {}
 
@@ -18,10 +18,11 @@ export async function POST(req: NextRequest) {
   if (!(await originAllowed())) return NextResponse.json({ error: "Request origin could not be verified." }, { status: 403 });
   if (!db) return NextResponse.json({ error: "Admin setup requires the database to be configured." }, { status: 503 });
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0] || "unknown";
-  const now = Date.now();
-  const current = attempts.get(ip);
-  if (current && now - current.start < 600_000 && current.count >= 3) {
-    return NextResponse.json({ error: "Too many setup attempts. Try again later." }, { status: 429 });
+  try {
+    const attempt = await consumeAuthAttempt("admin-setup", ip, 3);
+    if (attempt.limited) return NextResponse.json({ error: "Too many setup attempts. Try again later." }, { status: 429 });
+  } catch {
+    return NextResponse.json({ error: "Admin setup is temporarily unavailable." }, { status: 503 });
   }
 
   const cookieStore = await cookies();
@@ -76,6 +77,5 @@ export async function POST(req: NextRequest) {
     path: "/api/auth",
     maxAge: CHALLENGE_TTL_SECONDS,
   });
-  attempts.set(ip, current && now - current.start < 600_000 ? { count: current.count + 1, start: current.start } : { count: 1, start: now });
   return NextResponse.json({ secret, account: "YASOÉ Admin" });
 }

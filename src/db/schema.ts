@@ -21,6 +21,10 @@ export const adminSessions = pgTable("admin_sessions", {
   id: uuid("id").defaultRandom().primaryKey(), userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   tokenHash: text("token_hash").notNull().unique(), expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(), createdAt: created(),
 }, (t) => [index("sessions_user_idx").on(t.userId), index("sessions_expiry_idx").on(t.expiresAt)]);
+export const authRateLimits = pgTable("auth_rate_limits", {
+  key: varchar("key", { length: 64 }).primaryKey(), attempts: integer("attempts").notNull().default(0),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(), updatedAt: updated(),
+}, (t) => [check("auth_rate_limits_attempts_check", sql`${t.attempts} >= 0`), index("auth_rate_limits_window_idx").on(t.windowStartedAt)]);
 export const adminMfaChallenges = pgTable("admin_mfa_challenges", {
   id: uuid("id").defaultRandom().primaryKey(), userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   tokenHash: text("token_hash").notNull().unique(), purpose: varchar("purpose", { length: 16 }).notNull(),
@@ -52,6 +56,17 @@ export const mediaAssets = pgTable("media_assets", {
   sizeBytes: integer("size_bytes").notNull(), sha256: varchar("sha256", { length: 64 }).notNull().unique(), data: bytea("data").notNull(),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }), createdAt: created(),
 }, (t) => [index("media_assets_created_idx").on(t.createdAt), check("media_assets_section_check", sql`${t.section} in ('products', 'categories', 'homepage')`), check("media_assets_size_check", sql`${t.sizeBytes} > 0`)]);
+export const carts = pgTable("carts", {
+  id: uuid("id").defaultRandom().primaryKey(), tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
+  checkoutKey: uuid("checkout_key").notNull().defaultRandom(), expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: created(), updatedAt: updated(),
+}, (t) => [index("carts_expiry_idx").on(t.expiresAt)]);
+export const cartItems = pgTable("cart_items", {
+  id: uuid("id").defaultRandom().primaryKey(), cartId: uuid("cart_id").notNull().references(() => carts.id, { onDelete: "cascade" }),
+  productId: uuid("product_id").notNull().references(() => products.id, { onDelete: "cascade" }),
+  variantId: uuid("variant_id").notNull().references(() => productVariants.id, { onDelete: "cascade" }),
+  quantity: integer("quantity").notNull(), createdAt: created(), updatedAt: updated(),
+}, (t) => [uniqueIndex("cart_items_cart_variant_unique").on(t.cartId, t.variantId), index("cart_items_product_idx").on(t.productId), check("cart_items_quantity_check", sql`${t.quantity} between 1 and 10`)]);
 export const productCategories = pgTable("product_categories", {
   productId: uuid("product_id").notNull().references(() => products.id, { onDelete: "cascade" }), categoryId: uuid("category_id").notNull().references(() => categories.id, { onDelete: "cascade" }),
 }, (t) => [uniqueIndex("product_categories_pk").on(t.productId, t.categoryId)]);
@@ -78,7 +93,7 @@ export const customers = pgTable("customers", {
   address: text("address"), district: varchar("district", { length: 100 }), area: varchar("area", { length: 100 }), notes: text("notes"), createdAt: created(), updatedAt: updated(),
 }, (t) => [index("customers_phone_idx").on(t.phone)]);
 export const orders = pgTable("orders", {
-  id: uuid("id").defaultRandom().primaryKey(), reference: varchar("reference", { length: 40 }).notNull().unique(), customerId: uuid("customer_id").notNull().references(() => customers.id),
+  id: uuid("id").defaultRandom().primaryKey(), reference: varchar("reference", { length: 40 }).notNull().unique(), customerId: uuid("customer_id").notNull().references(() => customers.id), cartId: uuid("cart_id").references(() => carts.id, { onDelete: "set null" }),
   status: orderStatusEnum("status").notNull().default("pending_whatsapp"), paymentStatus: paymentStatusEnum("payment_status").notNull().default("unpaid"),
   subtotal: numeric("subtotal", { precision: 12, scale: 2 }).notNull(), discount: numeric("discount", { precision: 12, scale: 2 }).notNull().default("0"), delivery: numeric("delivery", { precision: 12, scale: 2 }).notNull().default("0"), total: numeric("total", { precision: 12, scale: 2 }).notNull(), couponCode: varchar("coupon_code", { length: 48 }), idempotencyKey: varchar("idempotency_key", { length: 64 }).unique(),
   notes: text("notes"), internalNotes: text("internal_notes"), stockDeducted: boolean("stock_deducted").notNull().default(false), stockRestored: boolean("stock_restored").notNull().default(false), termsAcknowledgedAt: timestamp("terms_acknowledged_at", { withTimezone: true }), confirmedAt: timestamp("confirmed_at", { withTimezone: true }), createdAt: created(), updatedAt: updated(),
