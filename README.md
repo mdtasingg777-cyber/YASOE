@@ -1,1 +1,90 @@
-# YASOE
+# YASOÉ Storefront & Studio
+
+A responsive fashion storefront with a protected operations workspace. The commerce flow creates an **unpaid, unconfirmed order request** and offers an official WhatsApp click-to-chat link; it does not collect payment credentials, send a message for the customer, or reserve stock at checkout.
+
+## Requirements
+
+- Node.js 20.9+ and npm
+- Neon PostgreSQL (recommended) or another PostgreSQL-compatible database
+- Optional Cloudinary account for signed product-image uploads
+
+## Local setup
+
+```bash
+npm ci
+cp .env.example .env.local
+```
+
+Fill in `.env.local` on your machine; never commit it. Configure:
+
+- `DATABASE_URL`: Neon **pooled** connection URL for the application runtime (`sslmode=require`). Use a direct/unpooled URL for migration operations if your Neon setup requires it.
+- `SESSION_SECRET`: a random secret of at least 32 characters (`openssl rand -base64 48` is one way to generate one).
+- `NEXT_PUBLIC_SITE_URL`: the exact canonical URL for the environment. Use `http://localhost:3000` locally and the real HTTPS domain in production; do not use a guessed URL.
+- `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`: optional, all three required to enable signed uploads. The secret stays server-side.
+
+Apply the checked-in migrations and provision the first owner:
+
+```bash
+npm run db:migrate
+OWNER_EMAIL=owner@example.com OWNER_PASSWORD='use-a-unique-password-of-12-characters-or-more' OWNER_NAME='Store Owner' npm run admin:provision
+```
+
+The owner command also requires `DATABASE_URL`. Use a unique password; do not reuse an email account password. There is no public admin registration. Once environment and database setup are complete, start the app:
+
+```bash
+npm run dev
+```
+
+Visit `/` for the storefront and `/admin` to sign in. Without a configured database, the public shell can render, but checkout and protected data-backed operations intentionally return an unavailable response.
+
+## Database changes
+
+The schema is in `src/db/schema.ts`; migrations are in `drizzle/0000_initial.sql` through `drizzle/0006_product-origin.sql`. Generate a new migration after a schema change, inspect the generated SQL and metadata, then apply it to the intended database:
+
+```bash
+npm run db:generate -- --name describe-change
+npm run db:migrate
+```
+
+Back up production data and review SQL before applying schema changes. Do not edit or re-run already-applied migrations against production. Migrations have **not** been applied by this repository setup; use the deployment's configured database credentials before relying on database-backed behaviour.
+
+## Available scripts
+
+```bash
+npm run dev          # Next.js development server
+npm run typecheck    # TypeScript validation
+npm run lint         # ESLint
+npm test             # Vitest unit tests
+npm run build        # production build
+npm run start        # production server
+npm run db:generate  # generate Drizzle migrations
+npm run db:migrate   # apply pending migrations
+npm run admin:provision # provision initial owner (requires OWNER_* and DATABASE_URL)
+```
+
+## Deployment notes
+
+Deploy as a Node.js Next.js application (for example, Vercel). Set the environment variables for each deployment environment, including `DATABASE_URL`, `SESSION_SECRET`, and the true canonical `NEXT_PUBLIC_SITE_URL`. Set Cloudinary variables only if image uploads are configured. Apply reviewed migrations and provision the owner in a controlled release step before using the admin area. Keep credentials in the deployment provider's encrypted environment-variable store, never in source, client bundles, logs, or chat. Use a separate database/secret for preview and production environments.
+
+The admin workspace supports product and variant editing, category assignment, inventory movements, order status, discounts, site settings, pages, homepage content, and audit activity. Configure and verify the real brand details, contact channels, delivery charges, policies, product facts and legal wording in admin before launch. This project does not include a payment gateway. An order remains unpaid and pending until staff actually confirm it; inventory policy is configurable and no stock is reserved by an unconfirmed request.
+
+## Verification
+
+Run `npm run typecheck`, `npm run lint`, `npm test`, `npm audit`, and `npm run build` before release. Unit tests cover commerce calculation and variant validation; they do not replace testing against a migrated PostgreSQL database. Before launch, exercise authentication/role boundaries, order creation and repeat submissions, coupon scopes and usage limits, confirmation/cancellation inventory movements, admin workflows, mobile layouts, image uploads, and WhatsApp click-to-chat on a configured staging environment.
+
+## Project map
+
+- `src/app/`: storefront, admin and route handlers
+- `src/components/`: shared storefront components
+- `src/db/schema.ts`: Drizzle PostgreSQL schema
+- `src/lib/`: authentication, data access, validation and commerce helpers
+- `drizzle/`: ordered SQL migrations and Drizzle metadata
+- `scripts/provision-owner.ts`: first-owner provisioning
+- `tests/`: unit tests
+
+## Business and safety boundaries
+
+- WhatsApp is opened with an explicit customer action; the customer sends the message themselves.
+- The checkout request is unpaid and unconfirmed; no card, mobile-banking PIN, OTP or account password is requested.
+- Coupons, prices, variants, stock and roles are validated on the server. Treat database-backed flows as unverified until tested using the real migrated database.
+- Do not publish invented product details, reviews, policies, delivery promises or other business claims. Configure accurate, owner-approved information before publishing.
