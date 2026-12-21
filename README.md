@@ -29,7 +29,7 @@ npm run db:migrate
 OWNER_EMAIL=owner@example.com OWNER_PASSWORD='use-a-unique-password-of-12-characters-or-more' OWNER_NAME='Store Owner' npm run admin:provision
 ```
 
-The owner command also requires `DATABASE_URL`. Use a unique password; do not reuse an email account password. There is no public admin registration. On the first password sign-in, the owner must enroll an authenticator app (TOTP); every subsequent admin sign-in requires a fresh six-digit authenticator code. Keep `SESSION_SECRET` stable: it encrypts stored authenticator seeds as well as signing sessions, and changing it requires resetting/re-enrolling admin MFA. Migration `0007_admin-two-factor` revokes existing admin sessions so they cannot bypass the new MFA step. Once environment and database setup are complete, start the app:
+The owner command also requires `DATABASE_URL`. Use a unique password; do not reuse an email account password. There is no public admin registration. During the one-time setup, the owner enters their email/password and enrolls an authenticator app (TOTP). Later admin sign-ins use only a fresh six-digit code from that authenticator—no email or password. This is code-only authentication, not two independent factors; securing the authenticator device is therefore essential. Keep `SESSION_SECRET` stable: it encrypts stored authenticator seeds as well as signing sessions, and changing it requires resetting/re-enrolling admin MFA. Migration `0007_admin-two-factor` revokes existing admin sessions so they cannot bypass MFA. Once environment and database setup are complete, start the app:
 
 ```bash
 npm run dev

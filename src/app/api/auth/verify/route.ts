@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
-import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { adminActivityLogs, adminMfaChallenges, users } from "@/db/schema";
 import { createSession, originAllowed } from "@/lib/auth";
@@ -38,25 +38,21 @@ export async function POST(req: NextRequest) {
   }
 
   const { challenge, user } = record;
-  if ((challenge.purpose !== "setup" && challenge.purpose !== "login")
-    || (challenge.purpose === "setup" && (user.totpEnabled || !challenge.pendingSecret))
-    || (challenge.purpose === "login" && (!user.totpEnabled || !user.totpSecret))) {
+  if (challenge.purpose !== "setup" || user.totpEnabled || !challenge.pendingSecret) {
     cookieStore.delete(CHALLENGE_COOKIE);
     return NextResponse.json({ error: "This sign-in step is no longer valid. Start again." }, { status: 401 });
   }
 
   let secret: string;
   try {
-    secret = challenge.purpose === "setup"
-      ? decryptTotpSecret(challenge.pendingSecret!)
-      : decryptTotpSecret(user.totpSecret!);
+    secret = decryptTotpSecret(challenge.pendingSecret!);
   } catch {
     cookieStore.delete(CHALLENGE_COOKIE);
     return NextResponse.json({ error: "Two-factor verification is temporarily unavailable." }, { status: 503 });
   }
 
   const matchedStep = matchingTotpStep(secret, code);
-  if (matchedStep === null || (challenge.purpose === "login" && user.totpLastStep !== null && matchedStep <= user.totpLastStep)) {
+  if (matchedStep === null) {
     const [updated] = await db.update(adminMfaChallenges)
       .set({ attempts: sql`${adminMfaChallenges.attempts} + 1` })
       .where(eq(adminMfaChallenges.id, challenge.id))
@@ -81,16 +77,11 @@ export async function POST(req: NextRequest) {
           .where(and(eq(users.id, user.id), eq(users.totpEnabled, false)))
           .returning({ id: users.id });
         if (!enabled) throw new Error("MFA setup is no longer valid.");
-      } else {
-        const [updated] = await tx.update(users).set({ totpLastStep: matchedStep, updatedAt: new Date() })
-          .where(and(eq(users.id, user.id), eq(users.totpEnabled, true), or(isNull(users.totpLastStep), lt(users.totpLastStep, matchedStep))))
-          .returning({ id: users.id });
-        if (!updated) throw new Error("That authenticator code has already been used.");
       }
       await tx.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
       await tx.insert(adminActivityLogs).values({
         actorId: user.id,
-        action: challenge.purpose === "setup" ? "admin.mfa_enrolled_and_login" : "admin.login",
+        action: "admin.mfa_enrolled_and_login",
         recordType: "user",
         recordId: user.id,
         ip: req.headers.get("x-forwarded-for")?.split(",")[0] || "unknown",
