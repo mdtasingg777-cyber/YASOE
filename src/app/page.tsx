@@ -5,6 +5,8 @@ import { ProductCard } from "@/components/product-card";
 import { db } from "@/lib/db";
 import { websiteSettings } from "@/db/schema";
 
+export const dynamic = "force-dynamic";
+
 export default async function HomePage() {
   const [products, categories, rows] = await Promise.all([
     getProducts({ sort: "newest", limit: 4 }),
