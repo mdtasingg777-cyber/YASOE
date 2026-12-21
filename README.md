@@ -22,14 +22,14 @@ Fill in `.env.local` on your machine; never commit it. Configure:
 - `NEXT_PUBLIC_SITE_URL`: the exact canonical URL for the environment. Use `http://localhost:3000` locally and the real HTTPS domain in production; do not use a guessed URL.
 - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`: optional, all three required to enable signed uploads. The secret stays server-side.
 
-Apply the checked-in migrations and provision the first owner:
+Apply the checked-in migrations. If you prefer, you can provision an owner account from a private shell before the first-time setup:
 
 ```bash
 npm run db:migrate
 OWNER_EMAIL=owner@example.com OWNER_PASSWORD='use-a-unique-password-of-12-characters-or-more' OWNER_NAME='Store Owner' npm run admin:provision
 ```
 
-The owner command also requires `DATABASE_URL`; its email and password provision the initial admin account but are not used to sign in through the admin page. There is no public admin registration. The initial admin completes one-time authenticator setup without entering an email or password; afterward, admin sign-in uses only a fresh six-digit code from the authenticator. Setup is a first-claim flow: keep the site private until the owner has enrolled, and ensure there is exactly one active owner account during initial setup (other team accounts may exist). This is code-only authentication, not two independent factors; securing the authenticator device is therefore essential. Keep `SESSION_SECRET` stable: it encrypts stored authenticator seeds as well as signing sessions, and changing it requires resetting/re-enrolling admin MFA. Migration `0007_admin-two-factor` revokes existing admin sessions so they cannot bypass MFA. Once environment and database setup are complete, start the app:
+The owner command also requires `DATABASE_URL`; its email and password provision the initial admin account but are not used to sign in through the admin page. There is no public admin registration. The initial admin completes one-time authenticator setup without entering an email or password; afterward, admin sign-in uses only a fresh six-digit code from the authenticator. If no owner account exists, first-time setup creates one with an unusable random password; if one already exists, it must be the only active owner. Other team accounts may exist. Setup is a first-claim flow: keep the site private until the owner has enrolled. This is code-only authentication, not two independent factors; securing the authenticator device is therefore essential. Keep `SESSION_SECRET` stable: it encrypts stored authenticator seeds as well as signing sessions, and changing it requires resetting/re-enrolling admin MFA. Migration `0007_admin-two-factor` revokes existing admin sessions so they cannot bypass MFA. Once environment and database setup are complete, start the app:
 
 ```bash
 npm run dev

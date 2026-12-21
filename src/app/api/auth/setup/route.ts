@@ -1,7 +1,8 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
-import { and, eq, lte } from "drizzle-orm";
+import { and, eq, lte, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
+import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
 import { adminMfaChallenges, users } from "@/db/schema";
 import { createTotpSecret, encryptTotpSecret } from "@/lib/totp";
@@ -11,6 +12,7 @@ const CHALLENGE_COOKIE = "yasoe_admin_mfa";
 const CHALLENGE_TTL_SECONDS = 5 * 60;
 const attempts = new Map<string, { count: number; start: number }>();
 const hashToken = (value: string) => createHash("sha256").update(value).digest("hex");
+class SetupConflict extends Error {}
 
 export async function POST(req: NextRequest) {
   if (!(await originAllowed())) return NextResponse.json({ error: "Request origin could not be verified." }, { status: 403 });
@@ -22,31 +24,51 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Too many setup attempts. Try again later." }, { status: 429 });
   }
 
-  // First-claim enrollment is limited to the uniquely provisioned active owner.
-  const activeOwners = await db.select().from(users)
-    .where(and(eq(users.active, true), eq(users.role, "owner")));
-  const [enrolled] = await db.select({ id: users.id }).from(users)
-    .where(and(eq(users.active, true), eq(users.totpEnabled, true))).limit(1);
-  if (enrolled) return NextResponse.json({ error: "Authenticator setup is already complete. Sign in with your code." }, { status: 409 });
-  if (activeOwners.length !== 1) {
-    return NextResponse.json({ error: "First-time setup needs exactly one active owner account. Provision or restore the owner account, then try again." }, { status: 409 });
-  }
-  const user = activeOwners[0];
-
   const cookieStore = await cookies();
   const previousToken = cookieStore.get(CHALLENGE_COOKIE)?.value;
-  if (previousToken) await db.delete(adminMfaChallenges).where(eq(adminMfaChallenges.tokenHash, hashToken(previousToken)));
-  await db.delete(adminMfaChallenges).where(lte(adminMfaChallenges.expiresAt, new Date()));
-
   const token = randomBytes(32).toString("hex");
   const secret = createTotpSecret();
-  await db.insert(adminMfaChallenges).values({
-    userId: user.id,
-    tokenHash: hashToken(token),
-    purpose: "setup",
-    pendingSecret: encryptTotpSecret(secret),
-    expiresAt: new Date(Date.now() + CHALLENGE_TTL_SECONDS * 1000),
-  });
+  try {
+    await db.transaction(async (tx) => {
+      // Serialize initial owner creation and challenge issuance across concurrent first visits.
+      await tx.execute(sql`select pg_advisory_xact_lock(1960321051, 7331)`);
+      const [enrolled] = await tx.select({ id: users.id }).from(users)
+        .where(and(eq(users.active, true), eq(users.totpEnabled, true))).limit(1);
+      if (enrolled) throw new SetupConflict("Authenticator setup is already complete. Sign in with your code.");
+
+      const owners = await tx.select().from(users).where(eq(users.role, "owner"));
+      const activeOwners = owners.filter((owner) => owner.active);
+      if (activeOwners.length > 1 || (activeOwners.length === 0 && owners.length > 0)) {
+        throw new SetupConflict("Setup needs one unique active owner account. Resolve the existing owner account, then try again.");
+      }
+
+      let user = activeOwners[0];
+      if (!user) {
+        const [created] = await tx.insert(users).values({
+          email: `owner-${randomUUID()}@setup.invalid`,
+          name: "Store Owner",
+          passwordHash: await bcrypt.hash(randomBytes(48).toString("base64url"), 12),
+          role: "owner",
+          active: true,
+        }).returning();
+        user = created;
+      }
+
+      if (previousToken) await tx.delete(adminMfaChallenges).where(eq(adminMfaChallenges.tokenHash, hashToken(previousToken)));
+      await tx.delete(adminMfaChallenges).where(lte(adminMfaChallenges.expiresAt, new Date()));
+      await tx.insert(adminMfaChallenges).values({
+        userId: user.id,
+        tokenHash: hashToken(token),
+        purpose: "setup",
+        pendingSecret: encryptTotpSecret(secret),
+        expiresAt: new Date(Date.now() + CHALLENGE_TTL_SECONDS * 1000),
+      });
+    });
+  } catch (error) {
+    if (error instanceof SetupConflict) return NextResponse.json({ error: error.message }, { status: 409 });
+    return NextResponse.json({ error: "Could not start authenticator setup." }, { status: 503 });
+  }
+
   cookieStore.set(CHALLENGE_COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
@@ -55,5 +77,5 @@ export async function POST(req: NextRequest) {
     maxAge: CHALLENGE_TTL_SECONDS,
   });
   attempts.set(ip, current && now - current.start < 600_000 ? { count: current.count + 1, start: current.start } : { count: 1, start: now });
-  return NextResponse.json({ secret, account: user.email });
+  return NextResponse.json({ secret, account: "YASOÉ Admin" });
 }
