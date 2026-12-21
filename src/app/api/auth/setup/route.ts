@@ -22,14 +22,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Too many setup attempts. Try again later." }, { status: 429 });
   }
 
-  // First-claim enrollment is limited to the initial, single active admin account.
-  const activeUsers = await db.select().from(users).where(eq(users.active, true));
-  const [enrolled] = await db.select({ id: users.id }).from(users).where(and(eq(users.active, true), eq(users.totpEnabled, true))).limit(1);
+  // First-claim enrollment is limited to the uniquely provisioned active owner.
+  const activeOwners = await db.select().from(users)
+    .where(and(eq(users.active, true), eq(users.role, "owner")));
+  const [enrolled] = await db.select({ id: users.id }).from(users)
+    .where(and(eq(users.active, true), eq(users.totpEnabled, true))).limit(1);
   if (enrolled) return NextResponse.json({ error: "Authenticator setup is already complete. Sign in with your code." }, { status: 409 });
-  if (activeUsers.length !== 1) {
-    return NextResponse.json({ error: "First-time setup requires exactly one active admin account. Contact the store owner." }, { status: 409 });
+  if (activeOwners.length !== 1) {
+    return NextResponse.json({ error: "First-time setup needs exactly one active owner account. Provision or restore the owner account, then try again." }, { status: 409 });
   }
-  const user = activeUsers[0];
+  const user = activeOwners[0];
 
   const cookieStore = await cookies();
   const previousToken = cookieStore.get(CHALLENGE_COOKIE)?.value;
