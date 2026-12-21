@@ -29,7 +29,7 @@ npm run db:migrate
 OWNER_EMAIL=owner@example.com OWNER_PASSWORD='use-a-unique-password-of-12-characters-or-more' OWNER_NAME='Store Owner' npm run admin:provision
 ```
 
-The owner command also requires `DATABASE_URL`. Use a unique password; do not reuse an email account password. There is no public admin registration. Once environment and database setup are complete, start the app:
+The owner command also requires `DATABASE_URL`. Use a unique password; do not reuse an email account password. There is no public admin registration. On the first password sign-in, the owner must enroll an authenticator app (TOTP); every subsequent admin sign-in requires a fresh six-digit authenticator code. Keep `SESSION_SECRET` stable: it encrypts stored authenticator seeds as well as signing sessions, and changing it requires resetting/re-enrolling admin MFA. Migration `0007_admin-two-factor` revokes existing admin sessions so they cannot bypass the new MFA step. Once environment and database setup are complete, start the app:
 
 ```bash
 npm run dev
@@ -39,7 +39,7 @@ Visit `/` for the storefront and `/admin` to sign in. Without a configured datab
 
 ## Database changes
 
-The schema is in `src/db/schema.ts`; migrations are in `drizzle/0000_initial.sql` through `drizzle/0006_product-origin.sql`. Generate a new migration after a schema change, inspect the generated SQL and metadata, then apply it to the intended database:
+The schema is in `src/db/schema.ts`; migrations are in `drizzle/0000_initial.sql` through `drizzle/0007_admin-two-factor.sql`. Generate a new migration after a schema change, inspect the generated SQL and metadata, then apply it to the intended database:
 
 ```bash
 npm run db:generate -- --name describe-change

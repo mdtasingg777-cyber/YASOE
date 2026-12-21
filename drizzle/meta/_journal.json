@@ -50,6 +50,13 @@
       "when": 1797843846164,
       "tag": "0006_product-origin",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797846916975,
+      "tag": "0007_admin-two-factor",
+      "breakpoints": true
     }
   ]
 }

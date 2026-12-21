@@ -1,4 +1,4 @@
-import { pgTable, pgEnum, uuid, varchar, text, boolean, integer, timestamp, numeric, jsonb, index, uniqueIndex, check } from "drizzle-orm/pg-core";
+import { pgTable, pgEnum, uuid, varchar, text, boolean, integer, bigint, timestamp, numeric, jsonb, index, uniqueIndex, check } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 export const roleEnum = pgEnum("admin_role", ["owner", "administrator", "staff"]);
@@ -12,12 +12,20 @@ export const users = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(), email: varchar("email", { length: 320 }).notNull().unique(),
   passwordHash: text("password_hash").notNull(), name: varchar("name", { length: 160 }).notNull(),
   role: roleEnum("role").notNull().default("staff"), active: boolean("active").notNull().default(true),
+  totpSecret: text("totp_secret"), totpEnabled: boolean("totp_enabled").notNull().default(false),
+  totpLastStep: bigint("totp_last_step", { mode: "number" }),
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }), createdAt: created(), updatedAt: updated(),
 }, (t) => [index("users_role_idx").on(t.role)]);
 export const adminSessions = pgTable("admin_sessions", {
   id: uuid("id").defaultRandom().primaryKey(), userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   tokenHash: text("token_hash").notNull().unique(), expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(), createdAt: created(),
 }, (t) => [index("sessions_user_idx").on(t.userId), index("sessions_expiry_idx").on(t.expiresAt)]);
+export const adminMfaChallenges = pgTable("admin_mfa_challenges", {
+  id: uuid("id").defaultRandom().primaryKey(), userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(), purpose: varchar("purpose", { length: 16 }).notNull(),
+  pendingSecret: text("pending_secret"), attempts: integer("attempts").notNull().default(0),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(), createdAt: created(),
+}, (t) => [index("admin_mfa_challenges_user_idx").on(t.userId), index("admin_mfa_challenges_expiry_idx").on(t.expiresAt), check("admin_mfa_challenges_purpose_check", sql`${t.purpose} in ('login', 'setup')`), check("admin_mfa_challenges_attempts_check", sql`${t.attempts} >= 0`)]);
 export const categories = pgTable("categories", {
   id: uuid("id").defaultRandom().primaryKey(), parentId: uuid("parent_id").references((): any => categories.id, { onDelete: "set null" }), name: varchar("name", { length: 120 }).notNull(),
   slug: varchar("slug", { length: 160 }).notNull().unique(), description: text("description"), imageUrl: text("image_url"), bannerUrl: text("banner_url"),
