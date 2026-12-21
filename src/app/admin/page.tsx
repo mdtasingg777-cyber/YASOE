@@ -4,20 +4,16 @@ type User={id:string;name:string;email:string;role:string};type Product={id:stri
 async function api(path:string,options:RequestInit={}){const r=await fetch(path,{...options,headers:{"Content-Type":"application/json",...options.headers}});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||"Request failed");return data}
 export default function AdminPage(){const [user,setUser]=useState<User|null>(null);const [loading,setLoading]=useState(true);const [tab,setTab]=useState("overview");const [error,setError]=useState("");useEffect(()=>{api("/api/auth/me").then(d=>setUser(d.user)).catch(()=>{}).finally(()=>setLoading(false))},[]);if(loading)return <div className="admin-loading"><Loader2 className="spinner"/> Securing your workspace…</div>;if(!user)return <AdminLogin onLogin={setUser}/>;return <div className="admin-app"><aside className="admin-sidebar"><div className="admin-brand"><span>YASOÉ</span><small>STUDIO · ADMIN</small></div><div className="admin-nav-label">WORKSPACE</div>{[["overview","Overview",LayoutDashboard],["products","Products",Box],["categories","Categories",Shapes],["inventory","Inventory",PackagePlus],["orders","Order requests",ClipboardList],["promotions","Promotions",TicketPercent],["customers","Customers",Users],["pages","Policies & pages",ClipboardList],["homepage","Homepage",ImagePlus],["settings","Settings",Settings]].map(([key,label,Icon]:any)=><button key={key} className={`admin-nav-item ${tab===key?"admin-nav-active":""}`} onClick={()=>{setTab(key);setError("")}}><Icon size={17}/>{label}{key==="orders"&&<span className="nav-dot"/>}</button>)}<div className="admin-sidebar-bottom"><div className="admin-user-chip"><span className="user-initial">{user.name.slice(0,1).toUpperCase()}</span><span><b>{user.name}</b><small>{user.role}</small></span></div><button className="logout-button" onClick={async()=>{await api("/api/auth/logout",{method:"POST"});location.reload()}}><LogOut size={16}/> Sign out</button></div></aside><section className="admin-main"><header className="admin-topbar"><div><span className="eyebrow">YASOÉ · ADMINISTRATION</span><h1>{({overview:"Overview",products:"Products",categories:"Categories",inventory:"Inventory",orders:"Order requests",promotions:"Promotions",customers:"Customers",pages:"Policies & pages",homepage:"Homepage",settings:"Website settings"} as any)[tab]}</h1></div><a className="admin-view-site" href="/" target="_blank">View storefront <ArrowUpRight size={15}/></a></header>{error&&<div className="admin-error" role="alert">{error}<button onClick={()=>setError("")}>×</button></div>}{tab==="overview"&&<Overview setError={setError} setTab={setTab}/ >}{tab==="products"&&<ProductsPanel setError={setError}/ >}{tab==="categories"&&<CategoriesPanel setError={setError}/ >}{tab==="orders"&&<OrdersPanel setError={setError}/ >}{tab==="promotions"&&<PromotionsPanel setError={setError}/ >}{tab==="customers"&&<CustomersPanel setError={setError}/ >}{tab==="inventory"&&<InventoryPanel setError={setError}/ >}{tab==="pages"&&<PagesPanel setError={setError}/ >}{tab==="homepage"&&<HomepagePanel setError={setError}/ >}{tab==="settings"&&<SettingsPanel setError={setError} role={user.role}/ >}</section></div>}
 function AdminLogin({onLogin}:{onLogin:(u:User)=>void}){
- const [stage,setStage]=useState<"checking"|"password"|"setup"|"code">("checking");
+ const [stage,setStage]=useState<"checking"|"setup-ready"|"setup"|"code"|"unavailable">("checking");
  const [secret,setSecret]=useState("");
  const [account,setAccount]=useState("");
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
- useEffect(()=>{api("/api/auth/status").then(d=>setStage(d.hasAuthenticator?"code":"password")).catch(()=>setStage("password"))},[]);
- async function submitPassword(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();setBusy(true);setError("");
-  const f=new FormData(e.currentTarget);
-  try{
-   const d=await api("/api/auth/login",{method:"POST",body:JSON.stringify({email:f.get("email"),password:f.get("password")})});
-   if(d.stage!=="setup")throw new Error("This account is already set up. Use its authenticator code to sign in.");
-   setAccount(d.account||String(f.get("email")||""));setSecret(d.secret);setStage("setup");
-  }catch(x){setError(x instanceof Error?x.message:"Setup could not be started")}
+ useEffect(()=>{api("/api/auth/status").then(d=>setStage(d.hasAuthenticator?"code":d.setupAvailable?"setup-ready":"unavailable")).catch(()=>{setError("Could not check authenticator setup. Refresh and try again.");setStage("unavailable")})},[]);
+ async function beginSetup(){
+  setBusy(true);setError("");
+  try{const d=await api("/api/auth/setup",{method:"POST",body:JSON.stringify({})});setSecret(d.secret);setAccount(d.account);setStage("setup")}
+  catch(x){setError(x instanceof Error?x.message:"Setup could not be started")}
   finally{setBusy(false)}
  }
  async function submitCode(e:FormEvent<HTMLFormElement>){
@@ -28,14 +24,15 @@ function AdminLogin({onLogin}:{onLogin:(u:User)=>void}){
   catch(x){setError(x instanceof Error?x.message:"Verification failed")}
   finally{setBusy(false)}
  }
- function restart(){setStage("password");setSecret("");setError("")}
+ function restart(){setStage("setup-ready");setSecret("");setAccount("");setError("")}
  if(stage==="checking")return <div className="admin-loading"><Loader2 className="spinner"/> Preparing secure sign-in…</div>;
  return <div className="admin-login-wrap"><div className="admin-login-card"><Link className="wordmark" href="/">YASOÉ</Link><p className="eyebrow">PRIVATE WORKSPACE</p>
-  {stage==="password"?<><h1>One-time setup</h1><p>Enter your admin email and password to enroll an authenticator. After setup, sign-ins use only its six-digit code.</p><form onSubmit={submitPassword}><label>Admin email<input type="email" name="email" required autoComplete="username"/></label><label>Password<input type="password" name="password" required autoComplete="current-password"/></label>{error&&<p className="form-error" role="alert">{error}</p>}<button className="button button-dark full-button" disabled={busy}>{busy?<Loader2 className="spinner" size={16}/>:"Continue setup"}</button></form><small>Admin accounts are provisioned by the owner. Public registration is disabled.</small></>
+  {stage==="setup-ready"?<><h1>One-time authenticator setup</h1><p>Set up the authenticator for the initial admin account. No email or password is needed here. After setup, every sign-in uses only its six-digit code.</p>{error&&<p className="form-error" role="alert">{error}</p>}<button className="button button-dark full-button" disabled={busy} onClick={beginSetup}>{busy?<Loader2 className="spinner" size={16}/> :"Start one-time setup"}</button><small>Setup is available only before any admin authenticator has been enrolled.</small></>
+  :stage==="unavailable"?<><h1>Secure sign-in unavailable</h1><p>{error||"Authenticator setup is already complete, or the initial admin account is not configured for one-time setup."}</p></>
   :<><h1>{stage==="setup"?"Set up your authenticator":"Sign in with your code"}</h1><p>{stage==="setup"?"Add this account to an authenticator app, then verify its first code.":"Enter the current six-digit code from your authenticator app."}</p>
-   {stage==="setup"&&<div className="mfa-setup-instructions"><p>In Google Authenticator, 1Password, Authy, or another TOTP app, add an account manually using this email and key. Keep the key private.</p><label>Setup key<input className="mfa-secret" readOnly value={secret} onFocus={e=>e.currentTarget.select()} aria-label="Authenticator setup key"/></label><small>Choose a time-based code (TOTP), with six digits and a 30-second interval.</small></div>}
+   {stage==="setup"&&<div className="mfa-setup-instructions"><p>In Google Authenticator, 1Password, Authy, or another TOTP app, add this account and key. Keep the key private.</p><label>Setup key<input className="mfa-secret" readOnly value={secret} onFocus={e=>e.currentTarget.select()} aria-label="Authenticator setup key"/></label><small>Choose a time-based code (TOTP), with six digits and a 30-second interval.</small></div>}
    <form onSubmit={submitCode}><label>Authenticator code<input name="code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" minLength={6} maxLength={6} required autoFocus aria-label="Six-digit authenticator code"/></label>{error&&<p className="form-error" role="alert">{error}</p>}<button className="button button-dark full-button" disabled={busy}>{busy?<Loader2 className="spinner" size={16}/>:stage==="setup"?"Verify and finish setup":"Sign in with code"}</button></form>
-   {stage==="setup"?<button className="mfa-back" type="button" onClick={restart}>Back to setup</button>:<button className="mfa-back" type="button" onClick={restart}>First-time setup / add another admin</button>}
+   {stage==="setup"&&<button className="mfa-back" type="button" onClick={restart}>Cancel setup</button>}
    {account&&<small>{account}</small>}</>}
  </div></div>
 }

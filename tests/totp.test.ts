@@ -25,7 +25,9 @@ describe("admin time-based one-time passwords", () => {
       const ciphertext = encryptTotpSecret("JBSWY3DPEHPK3PXP");
       expect(ciphertext).not.toContain("JBSWY3DPEHPK3PXP");
       expect(decryptTotpSecret(ciphertext)).toBe("JBSWY3DPEHPK3PXP");
-      expect(() => decryptTotpSecret(`${ciphertext.slice(0, -1)}x`)).toThrow();
+      const parts = ciphertext.split(".");
+      parts[3] = `${parts[3][0] === "A" ? "B" : "A"}${parts[3].slice(1)}`;
+      expect(() => decryptTotpSecret(parts.join("."))).toThrow();
     } finally {
       if (previous === undefined) delete process.env.SESSION_SECRET;
       else process.env.SESSION_SECRET = previous;
